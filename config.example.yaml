@@ -1,0 +1,74 @@
+bacnet:
+  device_id: 1000                    # Must be unique on your BACnet network (1–4194302)
+  device_name: "N2-BACnet-Gateway"
+  address: "auto"                    # "auto" detects primary NIC, or set "192.168.1.100/24"
+  port: 47808                        # Standard BACnet/IP UDP port
+  vendor_id: 999
+  vendor_name: "OpenBMS"
+  model_name: "JCIconverter"
+
+web:
+  host: "0.0.0.0"
+  port: 8080
+
+logging:
+  level: "INFO"                      # DEBUG, INFO, WARNING, ERROR
+
+buses:
+  - name: "Main N2 Bus"
+    protocol: n2
+    serial_port: "/dev/ttyUSB0"      # Linux: /dev/ttyUSB0, /dev/ttyAMA0  Windows: COM3
+    baud_rate: 9600
+    poll_interval: 5                 # seconds between full poll cycles
+    response_timeout: 0.5            # seconds to wait for device response
+    rts_direction_control: false     # set true only if adapter needs manual RTS toggling
+    devices:
+      - address: 1
+        name: "VAV_101"
+        type: "vma"
+        description: "VAV Box - Conference Room 101"
+      - address: 2
+        name: "VAV_102"
+        type: "vma"
+        description: "VAV Box - Office 102"
+      - address: 10
+        name: "AHU_1"
+        type: "ahu"
+        description: "Air Handling Unit 1"
+      - address: 20
+        name: "TEC_201"
+        type: "tec"
+        description: "Zone Thermostat - Suite 201"
+
+  # Uncomment to add a second bus (requires second USB-RS485 adapter)
+  # - name: "Secondary N2 Bus"
+  #   protocol: n2
+  #   serial_port: "/dev/ttyUSB1"
+  #   baud_rate: 9600
+  #   poll_interval: 5
+  #   devices:
+  #     - address: 1
+  #       name: "VAV_301"
+  #       type: "vma"
+
+  # Siemens FLN example (driver stub - full implementation coming)
+  # - name: "Siemens FLN Bus"
+  #   protocol: siemens
+  #   serial_port: "/dev/ttyUSB2"
+  #   baud_rate: 9600
+  #   poll_interval: 5
+  #   devices:
+  #     - address: 1
+  #       name: "P1"
+  #       type: "p1"
+
+  # Trane Comm4 example (driver stub - full implementation coming)
+  # - name: "Trane Comm4 Bus"
+  #   protocol: trane
+  #   serial_port: "/dev/ttyUSB3"
+  #   baud_rate: 9600
+  #   poll_interval: 5
+  #   devices:
+  #     - address: 1
+  #       name: "TRACER_1"
+  #       type: "tracer"

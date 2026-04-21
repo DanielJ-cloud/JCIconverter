@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JCIconverter — BMS Gateway</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f1117; color: #e2e8f0; font-size: 14px; }
+    header { background: #1a1d27; border-bottom: 1px solid #2d3148; padding: 14px 24px; display: flex; align-items: center; gap: 16px; }
+    header h1 { font-size: 18px; font-weight: 600; color: #a5b4fc; }
+    header .badge { background: #1e3a5f; color: #60a5fa; padding: 3px 10px; border-radius: 20px; font-size: 12px; }
+    .container { max-width: 1400px; margin: 0 auto; padding: 20px 24px; }
+    .grid-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 22px; }
+    .stat-card { background: #1a1d27; border: 1px solid #2d3148; border-radius: 8px; padding: 16px; }
+    .stat-card .label { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #64748b; margin-bottom: 6px; }
+    .stat-card .value { font-size: 28px; font-weight: 700; color: #e2e8f0; }
+    .stat-card .sub { font-size: 11px; color: #64748b; margin-top: 4px; }
+    .bus-section { margin-bottom: 24px; }
+    .bus-header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .bus-header h2 { font-size: 15px; font-weight: 600; color: #c7d2fe; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; flex-shrink: 0; }
+    .dot.offline { background: #ef4444; }
+    .dot.stub { background: #f59e0b; }
+    table { width: 100%; border-collapse: collapse; background: #1a1d27; border: 1px solid #2d3148; border-radius: 8px; overflow: hidden; }
+    th { background: #161824; padding: 9px 12px; text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #64748b; border-bottom: 1px solid #2d3148; }
+    td { padding: 8px 12px; border-bottom: 1px solid #1e2235; vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #1e2235; }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 500; }
+    .tag.analog  { background: #1e3a5f; color: #60a5fa; }
+    .tag.binary  { background: #1a3a2a; color: #4ade80; }
+    .tag.multi   { background: #3b2d5f; color: #c084fc; }
+    .tag.good    { background: #14532d; color: #4ade80; }
+    .tag.fault   { background: #450a0a; color: #f87171; }
+    .tag.stale   { background: #422006; color: #fb923c; }
+    .tag.unknown { background: #1e2235; color: #64748b; }
+    .val { font-variant-numeric: tabular-nums; color: #f1f5f9; }
+    .units { color: #64748b; font-size: 12px; margin-left: 3px; }
+    .rw-badge { font-size: 10px; color: #94a3b8; background: #1e2235; padding: 1px 5px; border-radius: 3px; }
+    .search-bar { width: 100%; background: #1a1d27; border: 1px solid #2d3148; border-radius: 6px; color: #e2e8f0; padding: 8px 12px; font-size: 14px; margin-bottom: 16px; outline: none; }
+    .search-bar:focus { border-color: #4f46e5; }
+    .error-box { background: #450a0a; border: 1px solid #7f1d1d; border-radius: 6px; padding: 12px 16px; color: #fca5a5; margin-bottom: 16px; display: none; }
+    .last-updated { font-size: 11px; color: #64748b; text-align: right; margin-bottom: 8px; }
+    @media (max-width: 600px) { th:nth-child(4), td:nth-child(4), th:nth-child(6), td:nth-child(6) { display: none; } }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>JCIconverter</h1>
+  <span class="badge">BACnet Device {{ bacnet_device_id }}</span>
+  <span class="badge" id="addr-badge">{{ bacnet_address }}</span>
+  <span style="margin-left:auto; font-size:12px; color:#64748b;" id="refresh-label">Auto-refresh: 5s</span>
+</header>
+
+<div class="container">
+  <div class="grid-top">
+    <div class="stat-card">
+      <div class="label">BACnet Objects</div>
+      <div class="value" id="stat-objects">—</div>
+      <div class="sub">Published to BACnet/IP</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Active Buses</div>
+      <div class="value" id="stat-buses">—</div>
+      <div class="sub">Protocol buses running</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Online Devices</div>
+      <div class="value" id="stat-devices">—</div>
+      <div class="sub">Responding on bus</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Total Points</div>
+      <div class="value" id="stat-points">—</div>
+      <div class="sub">Live data points</div>
+    </div>
+  </div>
+
+  <div class="error-box" id="error-box"></div>
+  <div class="last-updated" id="last-updated"></div>
+
+  <input class="search-bar" type="text" id="search" placeholder="Filter by device, point name, or description…">
+
+  <div id="buses-container"></div>
+</div>
+
+<script>
+const fmtVal = (p) => {
+  if (p.value === null || p.value === undefined) return '<span style="color:#64748b">—</span>';
+  if (p.type === 'binary') return p.value ? '<span style="color:#4ade80">ON</span>' : '<span style="color:#94a3b8">OFF</span>';
+  if (p.type === 'multistate') {
+    const states = p.states || [];
+    const label = states[p.value - 1] || p.value;
+    return `<span class="val">${label}</span>`;
+  }
+  const num = parseFloat(p.value);
+  const str = isNaN(num) ? p.value : num.toFixed(num % 1 === 0 ? 0 : 1);
+  return `<span class="val">${str}</span>${p.units ? `<span class="units">${p.units}</span>` : ''}`;
+};
+
+const typeTag = (t) => {
+  const m = { analog: 'analog', binary: 'binary', multistate: 'multi' };
+  return `<span class="tag ${m[t] || ''}">${t}</span>`;
+};
+
+const qualTag = (q) => `<span class="tag ${q}">${q}</span>`;
+
+let allPoints = [];
+let allBuses = [];
+
+async function refresh() {
+  try {
+    const [statusRes, pointsRes] = await Promise.all([
+      fetch('/api/status'), fetch('/api/points')
+    ]);
+    const status = await statusRes.json();
+    const points = await pointsRes.json();
+    allPoints = points;
+    allBuses = status.buses;
+
+    document.getElementById('stat-objects').textContent = status.bacnet_objects;
+    document.getElementById('stat-buses').textContent = status.buses.filter(b => b.running).length;
+    const allDevices = status.buses.flatMap(b => b.devices || []);
+    document.getElementById('stat-devices').textContent = allDevices.filter(d => d.online).length + ' / ' + allDevices.length;
+    document.getElementById('stat-points').textContent = points.length;
+    document.getElementById('last-updated').textContent = 'Last updated: ' + new Date().toLocaleTimeString();
+    document.getElementById('error-box').style.display = 'none';
+
+    render();
+  } catch (e) {
+    const box = document.getElementById('error-box');
+    box.style.display = 'block';
+    box.textContent = 'Failed to reach gateway API: ' + e.message;
+  }
+}
+
+function render() {
+  const q = document.getElementById('search').value.toLowerCase();
+  const filtered = q
+    ? allPoints.filter(p =>
+        p.device.toLowerCase().includes(q) ||
+        p.point.toLowerCase().includes(q) ||
+        (p.description || '').toLowerCase().includes(q) ||
+        p.bus.toLowerCase().includes(q))
+    : allPoints;
+
+  const byBus = {};
+  for (const p of filtered) {
+    if (!byBus[p.bus]) byBus[p.bus] = {};
+    if (!byBus[p.bus][p.device]) byBus[p.bus][p.device] = [];
+    byBus[p.bus][p.device].push(p);
+  }
+
+  const container = document.getElementById('buses-container');
+  container.innerHTML = '';
+
+  for (const busName of Object.keys(byBus)) {
+    const busStatus = allBuses.find(b => b.name === busName);
+    const isStub = busStatus && busStatus.note;
+    const html = [`
+      <div class="bus-section">
+        <div class="bus-header">
+          <div class="dot ${isStub ? 'stub' : (busStatus?.running ? '' : 'offline')}"></div>
+          <h2>${busName}</h2>
+          <span style="font-size:12px; color:#64748b;">${busStatus?.protocol?.toUpperCase() || ''}</span>
+          ${busStatus?.serial_port ? `<span style="font-size:12px; color:#475569;">${busStatus.serial_port}</span>` : ''}
+          ${isStub ? '<span class="tag" style="background:#422006;color:#fb923c">stub</span>' : ''}
+        </div>
+        <table>
+          <thead><tr>
+            <th>Device</th><th>Point</th><th>Type</th>
+            <th>Value</th><th>Units</th><th>Quality</th><th>Description</th>
+          </tr></thead>
+          <tbody>`];
+
+    const devices = byBus[busName];
+    let lastDevice = '';
+    const sortedPoints = Object.values(devices).flat()
+      .sort((a, b) => a.device.localeCompare(b.device) || a.point.localeCompare(b.point));
+
+    for (const p of sortedPoints) {
+      const devCell = p.device !== lastDevice
+        ? `<td style="color:#c7d2fe;font-weight:500;">${p.device}${p.writable ? ' <span class="rw-badge">RW</span>' : ''}</td>`
+        : '<td></td>';
+      lastDevice = p.device;
+      html.push(`<tr>
+        ${devCell}
+        <td>${p.point}</td>
+        <td>${typeTag(p.type)}</td>
+        <td>${fmtVal(p)}</td>
+        <td style="color:#64748b;">${p.units || ''}</td>
+        <td>${qualTag(p.quality)}</td>
+        <td style="color:#64748b;font-size:12px;">${p.description || ''}</td>
+      </tr>`);
+    }
+
+    html.push('</tbody></table></div>');
+    container.insertAdjacentHTML('beforeend', html.join(''));
+  }
+
+  if (Object.keys(byBus).length === 0 && q) {
+    container.innerHTML = '<p style="color:#64748b; padding:20px 0;">No points match your filter.</p>';
+  }
+}
+
+document.getElementById('search').addEventListener('input', render);
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
